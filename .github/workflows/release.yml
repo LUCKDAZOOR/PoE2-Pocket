@@ -1,0 +1,35 @@
+name: Windows release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and test
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe /optimize+ /out:PoE2-Pocket.exe PoE2-Pocket.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $csc /nologo /codepage:65001 /reference:PoE2-Pocket.exe /out:Regression.exe Regression.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\Regression.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Publish version from the executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = Get-Item .\PoE2-Pocket.exe
+          $version = ([version]$file.VersionInfo.FileVersion).ToString(3)
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+          gh release create "v$version" $file.Name --target $env:GITHUB_SHA --title "PoE2 Pocket $version" --notes "Windows · .NET Framework 4.8. SHA256: $hash"
